@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Управление расписанием{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ back_url }}">← К расписанию поликлиники</a>
+<div class="page-heading">
+  <div>
+    <h1>Управление расписанием</h1>
+    <p class="subtitle">Добавьте рабочее время врача — слоты по 30 минут создадутся автоматически.</p>
+  </div>
+</div>
+{% if not clinics and not general_error and not errors %}
+<section class="panel empty-state">
+  <span class="empty-mark" aria-hidden="true">+</span>
+  <h2>Расписание пока не подготовлено</h2>
+  <p>Для знакомства с сервисом запустите приложение с параметром <code>--demo</code> на пустой базе.</p>
+</section>
+{% else %}
+<form class="toolbar panel" action="/schedule/manage" method="get">
+  <div class="field clinic-field">
+    <label for="clinic-choice">Поликлиника</label>
+    <select id="clinic-choice" name="clinic_id">
+      {% for item in clinics %}<option value="{{ item.id }}" {% if clinic and item.id == clinic.id %}selected{% endif %}>{{ item.name }} · {{ item.address }}</option>{% endfor %}
+    </select>
+  </div>
+  <input type="hidden" name="date" value="{{ selector_date }}">
+  <button class="button button-secondary" type="submit">Выбрать поликлинику</button>
+</form>
+{% if general_error %}<div class="alert alert-error" role="alert">{{ general_error }}</div>{% endif %}
+{% if clinic and not doctors and not errors and not general_error %}
+<section class="panel empty-state">
+  <span class="empty-mark" aria-hidden="true">+</span>
+  <h2>В этой поликлинике пока нет врачей</h2>
+  <p>Добавление расписания станет доступно после появления врача в справочнике.</p>
+</section>
+{% else %}
+<div class="detail-layout">
+  <form class="panel form-panel" action="/schedule/manage" method="post" novalidate>
+    <input type="hidden" name="clinic_id" value="{{ values.get('clinic_id', '') }}" {% if errors.get('clinic_id') %}aria-invalid="true" aria-describedby="clinic_id-error"{% endif %}>
+    {% if errors.get('clinic_id') %}<div class="alert alert-error spaced" id="clinic_id-error" role="alert">{{ errors.get('clinic_id') }}</div>{% endif %}
+    {% if errors and not general_error %}
+    <div class="alert alert-error spaced" role="alert">{% if errors.get('__root__') %}{{ errors.get('__root__') }}{% else %}Проверьте отмеченные поля. Введённые данные сохранены в форме.{% endif %}</div>
+    {% endif %}
+    {% if clinic %}<p class="muted small">Поликлиника: <span class="strong">{{ clinic.name }}</span></p>{% endif %}
+    <div class="field">
+      <label for="doctor_id">Врач <span class="required">*</span></label>
+      <select id="doctor_id" name="doctor_id" required {% if errors.get('doctor_id') %}aria-invalid="true" aria-describedby="doctor_id-error"{% endif %}>
+        <option value="">Выберите врача</option>
+        {% for doctor in doctors %}<option value="{{ doctor.id }}" {% if values.get('doctor_id', '') == doctor.id | string %}selected{% endif %}>{{ doctor.full_name }} · {{ doctor.specialty }}</option>{% endfor %}
+      </select>
+      {% if errors.get('doctor_id') %}<p class="field-error" id="doctor_id-error">{{ errors.get('doctor_id') }}</p>{% endif %}
+    </div>
+    <div class="field">
+      <label for="date">Дата расписания <span class="required">*</span></label>
+      <input id="date" name="date" type="date" value="{{ values.get('date', '') }}" required {% if errors.get('date') %}aria-invalid="true" aria-describedby="date-error"{% endif %}>
+      {% if errors.get('date') %}<p class="field-error" id="date-error">{{ errors.get('date') }}</p>{% endif %}
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label for="start_time">Начало рабочего интервала <span class="required">*</span></label>
+        <input id="start_time" name="start_time" type="time" value="{{ values.get('start_time', '') }}" required {% if errors.get('start_time') %}aria-invalid="true" aria-describedby="start_time-error"{% endif %}>
+        {% if errors.get('start_time') %}<p class="field-error" id="start_time-error">{{ errors.get('start_time') }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="end_time">Окончание рабочего интервала <span class="required">*</span></label>
+        <input id="end_time" name="end_time" type="time" value="{{ values.get('end_time', '') }}" required {% if errors.get('end_time') %}aria-invalid="true" aria-describedby="end_time-error"{% endif %}>
+        {% if errors.get('end_time') %}<p class="field-error" id="end_time-error">{{ errors.get('end_time') }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="field">
+        <label for="break_start">Начало перерыва <span class="optional">необязательно</span></label>
+        <input id="break_start" name="break_start" type="time" value="{{ values.get('break_start', '') }}" {% if errors.get('break_start') %}aria-invalid="true" aria-describedby="break_start-error"{% endif %}>
+        {% if errors.get('break_start') %}<p class="field-error" id="break_start-error">{{ errors.get('break_start') }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="break_end">Окончание перерыва <span class="optional">необязательно</span></label>
+        <input id="break_end" name="break_end" type="time" value="{{ values.get('break_end', '') }}" {% if errors.get('break_end') %}aria-invalid="true" aria-describedby="break_end-error"{% endif %}>
+        {% if errors.get('break_end') %}<p class="field-error" id="break_end-error">{{ errors.get('break_end') }}</p>{% endif %}
+      </div>
+    </div>
+    <p class="field-hint">Начало и окончание — в :00 или :30. Максимальное окончание рабочего интервала — 23:30. Перерыв указывайте только вместе с окончанием.</p>
+    <div class="form-actions">
+      <button class="button button-primary" type="submit">Добавить расписание</button>
+      <a class="button button-secondary" href="{{ back_url }}">Отмена</a>
+    </div>
+  </form>
+  <aside class="help-panel">
+    <p class="eyebrow">Правила</p>
+    <p>Слоты создаются по 30 минут от начала до окончания рабочего интервала.</p>
+    <p>Перерыв необязателен: заполните оба поля или оставьте оба пустыми. Слоты на время перерыва не создаются.</p>
+    <p>Новое время не должно пересекаться с уже существующим расписанием выбранного врача. Соседние интервалы разрешены.</p>
+    <p>Время указывается по московскому времени (UTC+3).</p>
+  </aside>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

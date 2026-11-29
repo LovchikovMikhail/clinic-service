@@ -6,7 +6,12 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from app.errors import ConflictError, NotFoundError
+from app.errors import (
+    ConflictError,
+    NotFoundError,
+    ScheduleConflictError,
+    ScheduleValidationError,
+)
 from app.models import (
     LOCAL_TIMEZONE,
     Appointment,
@@ -17,6 +22,7 @@ from app.models import (
     LabResult,
     Patient,
     PatientCreate,
+    ScheduleCreate,
     Slot,
     VisitComplete,
     local_today,
@@ -166,6 +172,88 @@ class ClinicRepository:
         if row is None:
             raise NotFoundError("Время приёма не найдено.")
         return Slot.model_validate(dict(row))
+
+    def create_schedule(self, data: ScheduleCreate) -> int:
+        start_local = datetime.combine(data.date, data.start_time, LOCAL_TIMEZONE)
+        end_local = datetime.combine(data.date, data.end_time, LOCAL_TIMEZONE)
+        break_start_local = (
+            datetime.combine(data.date, data.break_start, LOCAL_TIMEZONE)
+            if data.break_start is not None
+            else None
+        )
+        break_end_local = (
+            datetime.combine(data.date, data.break_end, LOCAL_TIMEZONE)
+            if data.break_end is not None
+            else None
+        )
+        slots: list[tuple[int, str, str]] = []
+        current = start_local
+        while current < end_local:
+            slot_end = current + timedelta(minutes=30)
+            if (
+                break_start_local is None
+                or break_end_local is None
+                or not (break_start_local <= current < break_end_local)
+            ):
+                slots.append((data.doctor_id, timestamp(current), timestamp(slot_end)))
+            current = slot_end
+        if not slots:
+            raise ScheduleValidationError(
+                "start_time", "Рабочий интервал не содержит доступных слотов."
+            )
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if (
+                    connection.execute(
+                        "SELECT 1 FROM clinics WHERE id = ?", (data.clinic_id,)
+                    ).fetchone()
+                    is None
+                ):
+                    raise NotFoundError("Поликлиника не найдена.")
+                doctor_row = connection.execute(
+                    "SELECT clinic_id FROM doctors WHERE id = ?", (data.doctor_id,)
+                ).fetchone()
+                if doctor_row is None:
+                    raise NotFoundError("Врач не найден.")
+                if doctor_row["clinic_id"] != data.clinic_id:
+                    raise ScheduleValidationError(
+                        "doctor_id", "Выберите врача из выбранной поликлиники."
+                    )
+                conflict_rows = connection.execute(
+                    """
+                    SELECT starts_at, ends_at FROM slots
+                    WHERE doctor_id = ? AND starts_at < ? AND ends_at > ?
+                    ORDER BY starts_at, id
+                    """,
+                    (data.doctor_id, timestamp(end_local), timestamp(start_local)),
+                ).fetchall()
+                if conflict_rows:
+                    intervals = [
+                        (
+                            datetime.fromisoformat(row["starts_at"]),
+                            datetime.fromisoformat(row["ends_at"]),
+                        )
+                        for row in conflict_rows
+                    ]
+                    raise ScheduleConflictError(intervals)
+                connection.executemany(
+                    "INSERT INTO slots (doctor_id, starts_at, ends_at) VALUES (?, ?, ?)",
+                    slots,
+                )
+        except sqlite3.IntegrityError as error:
+            raise ConflictError(
+                "Не удалось добавить расписание из-за одновременного изменения. "
+                "Обновите страницу и повторите."
+            ) from error
+        except sqlite3.OperationalError as error:
+            if "locked" in str(error).lower():
+                raise ConflictError(
+                    "Не удалось добавить расписание из-за одновременного изменения. "
+                    "Обновите страницу и повторите."
+                ) from error
+            raise
+        return len(slots)
 
     def list_patients(self) -> list[Patient]:
         with self._connect() as connection:
