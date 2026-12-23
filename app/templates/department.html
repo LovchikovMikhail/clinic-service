@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ dep.name }}{% endblock %}
+{% block content %}
+<a class="text-link" href="/departments?clinic_id={{ dep.clinic_id }}">← {{ dep.clinic_name }}</a>
+<h1>{{ dep.name }}</h1>
+<p>Часы работы по МСК · {{ dep.clinic_working_hours.opens_at }}–{{ dep.clinic_working_hours.closes_at }}</p>
+{% if saved %}<p class="alert alert-success" role="status">Изменения сохранены</p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+{% for room in dep.rooms %}
+<section class="panel form-panel">
+  <h2>Кабинет {{ room.name }}</h2>
+  <p>{{ room.specialties | join(', ') }}</p>
+  {% for doctor in room.doctors %}
+    <h3>{{ doctor.full_name }} · {{ doctor.specialty }}</h3>
+    {% for slot in doctor.slots %}<p>{{ slot.starts_at | local_datetime }}–{{ slot.ends_at | local_time }}</p>{% endfor %}
+  {% else %}<p class="muted">Назначений пока нет.</p>{% endfor %}
+</section>
+{% endfor %}
+<form class="toolbar panel" action="/departments/{{ dep.id }}" method="post">
+  <input type="hidden" name="day" value="{{ day }}">
+  <label class="field">Кабинет<input name="name" value="{{ name }}"></label>
+  <label class="field clinic-field">Специализации через запятую<input name="specialties" value="{{ specialties }}"></label>
+  <button class="button button-primary">Добавить кабинет</button>
+</form>
+{% if dep.rooms %}
+<h2>Назначить врача</h2>
+<form class="toolbar panel" method="get">
+  <label class="field">Дата расписания<input type="date" name="day" value="{{ day }}" required></label>
+  <button class="button button-secondary">Показать время</button>
+</form>
+{% for group in slots | groupby("doctor_id") %}
+<form class="toolbar panel" method="post" action="/departments/{{ dep.id }}">
+  <input type="hidden" name="day" value="{{ day }}">
+  <input type="hidden" name="doctor_id" value="{{ group.grouper }}">
+  <label class="field clinic-field">{{ group.list[0].doctor_name }} · выберите одно или несколько значений
+    <select name="slot_ids" multiple required>
+      {% for slot in group.list %}<option value="{{ slot.id }}" {% if selected and slot.id in selected %}selected{% endif %}>{{ slot.starts_at | local_time }}–{{ slot.ends_at | local_time }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="field">Кабинет
+    <select name="room_id">{% for room in dep.rooms %}<option value="{{ room.id }}" {% if doctor_id == group.grouper and room_id == room.id %}selected{% endif %}>{{ room.name }}</option>{% endfor %}</select>
+  </label>
+  <button class="button button-primary">Назначить</button>
+</form>
+{% else %}<p>На эту дату нет расписания.</p>{% endfor %}
+{% endif %}
+{% endblock %}

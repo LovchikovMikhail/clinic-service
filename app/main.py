@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import create_api_router
-from app.errors import ConflictError, NotFoundError
+from app.errors import ConflictError, DepartmentIssue, NotFoundError
 from app.repository import ClinicRepository
 from app.web import create_web_router
 
@@ -39,6 +39,20 @@ def create_app(database_path: Path | None = None, *, demo: bool = False) -> Fast
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(DepartmentIssue)
+    async def department_error(request: Request, error: DepartmentIssue) -> Response:
+        if not request.url.path.startswith("/api/"):
+            return error_response(request, 404, str(error))
+        if error.field:
+            return JSONResponse(
+                {"detail": [{"loc": ["body", error.field], "msg": str(error), "type": error.code}]},
+                status_code=422,
+            )
+        return JSONResponse(
+            {"detail": str(error), "code": error.code},
+            status_code=404 if error.code.endswith("_not_found") else 409,
+        )
 
     @app.middleware("http")
     async def check_origin(

@@ -20,9 +20,11 @@ def repository(tmp_path: Path) -> ClinicRepository:
     )
     past = future - timedelta(days=3)
     with repository._connect() as connection:
-        connection.execute("INSERT INTO clinics VALUES (1, 'Поликлиника №01', 'ул. Учебная, д. 1')")
         connection.execute(
-            "INSERT INTO clinics VALUES (2, 'Поликлиника №02', 'ул. Парковая, д. 2')"
+            "INSERT INTO clinics (id,name,address) VALUES (1, 'Поликлиника №01', 'ул. Учебная, д. 1')"
+        )
+        connection.execute(
+            "INSERT INTO clinics (id,name,address) VALUES (2, 'Поликлиника №02', 'ул. Парковая, д. 2')"
         )
         connection.execute(
             "INSERT INTO doctors VALUES (1, 1, 'Соколова Анна Сергеевна', 'Терапевт')"

@@ -180,7 +180,7 @@ def test_migration_preserves_existing_data_and_schedule_booking(tmp_path: Path) 
 
     with TestClient(create_app(repository.database_path, demo=True)):
         with repository._connect() as connection:
-            assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+            assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         assert repository.list_slots(1, day) == previous_slots
         assert repository.list_appointments() == previous_appointments
         repository.create_schedule_interval(

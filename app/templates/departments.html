@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Отделения{% endblock %}
+{% block content %}
+<h1>Отделения</h1>
+{% if saved %}<p class="alert alert-success" role="status">Изменения сохранены</p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
+{% if clinics %}
+<form class="toolbar panel" method="get">
+  <label class="field clinic-field">Поликлиника
+    <select name="clinic_id">{% for c in clinics %}<option value="{{ c.id }}" {% if clinic_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+  </label>
+  <button class="button button-secondary">Показать</button>
+</form>
+<form class="toolbar panel" method="post" action="/departments">
+  <input type="hidden" name="clinic_id" value="{{ clinic_id }}">
+  <label class="field">Открытие (МСК)<input type="time" step="1800" name="opens_at" value="{{ opens_at or hours.opens_at }}"></label>
+  <label class="field">Закрытие (МСК)<input type="time" step="1800" name="closes_at" value="{{ closes_at or hours.closes_at }}"></label>
+  <button name="action" value="hours" class="button button-secondary">Сохранить часы</button>
+</form>
+<section class="panel form-panel">
+  <h2>Отделения поликлиники</h2>
+  {% for d in departments %}<p><a class="text-link" href="/departments/{{ d.id }}">{{ d.name }}</a></p>{% else %}<p>Отделений пока нет.</p>{% endfor %}
+</section>
+<form class="toolbar panel" method="post" action="/departments">
+  <input type="hidden" name="clinic_id" value="{{ clinic_id }}">
+  <label class="field clinic-field">Название отделения<input name="name" maxlength="120" value="{{ name }}"></label>
+  <button class="button button-primary" name="action" value="department">Добавить отделение</button>
+</form>
+{% else %}<p>Поликлиник пока нет.</p>{% endif %}
+{% endblock %}

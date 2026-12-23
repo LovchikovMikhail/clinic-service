@@ -125,3 +125,15 @@ def populate_demo(connection: sqlite3.Connection, *, today: date) -> None:
             ),
         ],
     )
+
+
+def populate_departments(connection: sqlite3.Connection, *, today: date) -> None:
+    connection.execute("INSERT INTO departments (id,clinic_id,name) VALUES (1,1,'Терапевтическое')")
+    connection.execute("INSERT INTO rooms (id,department_id,name) VALUES (1,1,'101')")
+    connection.execute("INSERT INTO room_specialties VALUES (1,'Терапия')")
+    start = datetime.combine(today, time(9), LOCAL_TIMEZONE)
+    connection.execute(
+        """INSERT INTO room_assignments (slot_id,room_id,created_at)
+        SELECT id,1,? FROM slots WHERE doctor_id=1 AND starts_at=?""",
+        (timestamp(datetime.now(UTC)), timestamp(start)),
+    )
