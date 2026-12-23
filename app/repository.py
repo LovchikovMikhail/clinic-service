@@ -183,7 +183,7 @@ class ClinicRepository:
             else:
                 connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version > 3:
+            if version > 4:
                 raise RuntimeError("Эта база создана более новой версией приложения.")
             if version < 2:
                 connection.execute(SCHEDULE_INTERVALS_SCHEMA)
@@ -192,6 +192,14 @@ class ClinicRepository:
                 for statement in DEPARTMENT_MIGRATION:
                     connection.execute(statement)
                 connection.execute("PRAGMA user_version = 3")
+            if version < 4:
+                # В версии 3 границы пакетов не сохранялись. Каждый старый слот
+                # получает собственный адрес, без группировки по времени записи.
+                connection.execute("""ALTER TABLE room_assignments ADD COLUMN
+                    assignment_id INTEGER REFERENCES room_assignments(slot_id)""")
+                connection.execute("UPDATE room_assignments SET assignment_id=slot_id")
+                connection.execute("CREATE INDEX by_assignment ON room_assignments(assignment_id)")
+                connection.execute("PRAGMA user_version = 4")
 
     def list_clinics(self) -> list[Clinic]:
         with self._connect() as connection:
@@ -445,15 +453,19 @@ class ClinicRepository:
             db.execute("BEGIN IMMEDIATE")
             self._clinic_hours(db, clinic_id)
             rows = db.execute(
-                """SELECT s.starts_at,s.ends_at FROM room_assignments a
+                """SELECT s.id,s.starts_at,s.ends_at FROM room_assignments a
                 JOIN slots s ON s.id=a.slot_id JOIN doctors d ON d.id=s.doctor_id
-                WHERE d.clinic_id=?""",
+                WHERE d.clinic_id=? ORDER BY s.starts_at,s.id""",
                 (clinic_id,),
             )
-            for start, end in rows:
-                if not update.contains(datetime.fromisoformat(start), datetime.fromisoformat(end)):
+            for slot_id, start, end in rows:
+                left = datetime.fromisoformat(start).astimezone(LOCAL_TIMEZONE)
+                right = datetime.fromisoformat(end).astimezone(LOCAL_TIMEZONE)
+                if not update.contains(left, right):
                     raise DepartmentIssue(
-                        "hours_conflict", "Назначенный слот выходит за новые рабочие часы."
+                        "hours_conflict",
+                        f"Слот {slot_id} ({left:%Y-%m-%d %H:%M}–{right:%H:%M}) выходит за новые "
+                        f"рабочие часы {update.opens_at}–{update.closes_at} (МСК).",
                     )
             db.execute(
                 "UPDATE clinics SET opens_at=?,closes_at=? WHERE id=?",
@@ -574,6 +586,29 @@ class ClinicRepository:
                 rooms=[self._room_view(db, r) for r in rooms],
             )
 
+    def get_assignment(self, assignment_id: int) -> Assignment:
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT a.room_id,r.department_id,d.id,d.full_name,d.specialty,
+                a.slot_id,s.starts_at,s.ends_at
+                FROM room_assignments a JOIN rooms r ON r.id=a.room_id
+                JOIN slots s ON s.id=a.slot_id JOIN doctors d ON d.id=s.doctor_id
+                WHERE a.assignment_id=? ORDER BY s.starts_at,s.id""",
+                (assignment_id,),
+            ).fetchall()
+            if not rows:
+                raise DepartmentIssue("assignment_not_found", "Назначение не найдено.")
+            first = rows[0]
+            slots = [AssignedSlot(**row) for row in rows]
+            return Assignment(
+                assignment_id=assignment_id,
+                room_id=first["room_id"],
+                department_id=first["department_id"],
+                doctor=RoomDoctor(**first),
+                date=slots[0].starts_at.astimezone(LOCAL_TIMEZONE).date(),
+                slots=slots,
+            )
+
     def assign_slots(self, room_id: int, data: AssignmentCreate) -> Assignment:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -606,11 +641,16 @@ class ClinicRepository:
             hours = self._clinic_hours(db, room["clinic_id"])
             self._check_assignments(db, room_id, data, slots, hours)
             now = timestamp(datetime.now(UTC))
+            # Слот уникален во всей сети и не переназначается. Первый по времени
+            # слот служит стабильным ключом всего созданного пакета.
+            assignment_id = slots[0].slot_id
             db.executemany(
-                "INSERT INTO room_assignments(slot_id,room_id,created_at) VALUES (?,?,?)",
-                [(s.slot_id, room_id, now) for s in slots],
+                """INSERT INTO room_assignments(slot_id,room_id,created_at,assignment_id)
+                   VALUES (?,?,?,?)""",
+                [(s.slot_id, room_id, now, assignment_id) for s in slots],
             )
             return Assignment(
+                assignment_id=assignment_id,
                 room_id=room_id,
                 department_id=room["department_id"],
                 doctor=RoomDoctor(**doctor),

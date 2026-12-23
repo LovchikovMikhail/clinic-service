@@ -1,7 +1,5 @@
 openapi: 3.1.0
-info:
-  title: Управление отделениями поликлиники
-  version: '1.0'
+info: {title: Управление отделениями поликлиники, version: '1.1'}
 paths:
   /api/clinics/{clinic_id}/hours:
     get:
@@ -12,41 +10,27 @@ paths:
           description: Получить часы работы по МСК
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Hours'
-              example:
-                opens_at: 08:00
-                closes_at: '20:00'
+              schema: {$ref: '#/components/schemas/Hours'}
+              example: {opens_at: '08:00', closes_at: '20:00'}
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: clinic_not_found
-                detail: Поликлиника не найдена.
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: clinic_not_found, detail: Поликлиника не найдена.}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка ввода
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
+              schema: {$ref: '#/components/schemas/Validation'}
               example:
                 detail:
-                - loc:
-                  - path
-                  - clinic_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+                - {loc: [path, clinic_id], type: greater_than_equal, msg: ID должен быть > 0}
       parameters:
       - in: path
         name: clinic_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
     put:
       operationId: setHours
@@ -56,62 +40,42 @@ paths:
           description: Установить ежедневные часы работы по МСК
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Hours'
-              example:
-                opens_at: 08:00
-                closes_at: '20:00'
+              schema: {$ref: '#/components/schemas/Hours'}
+              example: {opens_at: '08:00', closes_at: '20:00'}
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: clinic_not_found
-                detail: Поликлиника не найдена.
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: clinic_not_found, detail: Поликлиника не найдена.}
         '422':
-          description: Ошибка входных данных
+          description: Открытие должно быть строго раньше закрытия. Допустимы только 00:00–23:30 МСК с шагом 30 минут.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
-              example:
-                detail:
-                - loc:
-                  - path
-                  - clinic_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+              schema: {$ref: '#/components/schemas/Validation'}
+              examples:
+                invalid_order:
+                  value: {detail: [{loc: [body], type: value_error, msg: 'Value error, Закрытие должно быть позже открытия.'}]}
         '409':
-          description: Конфликт. Данные сохранены без изменений.
+          description: Конфликт без записи
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+              schema: {$ref: '#/components/schemas/Error'}
               examples:
                 hours_conflict:
-                  value:
-                    code: hours_conflict
-                    detail: Назначенный слот выходит за новые рабочие часы.
+                  value: {code: hours_conflict, detail: 'Слот 10 (2026-12-24 08:00–08:30) выходит за новые рабочие часы 09:00–18:00 (МСК).'}
       parameters:
       - in: path
         name: clinic_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/Hours'
-            example:
-              opens_at: 08:00
-              closes_at: '20:00'
+            schema: {$ref: '#/components/schemas/Hours'}
+            example: {opens_at: '08:00', closes_at: '20:00'}
   /api/departments:
     get:
       operationId: listDepartments
@@ -121,45 +85,29 @@ paths:
           description: Список отделений поликлиники
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Departments'
+              schema: {$ref: '#/components/schemas/Departments'}
               example:
-              - id: 1
-                clinic_id: 1
-                name: Терапевтическое отделение
-              - id: 2
-                clinic_id: 1
-                name: Кардиологическое отделение
+              - {id: 1, clinic_id: 1, name: Терапевтическое отделение}
+              - {id: 2, clinic_id: 1, name: Кардиологическое отделение}
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: clinic_not_found
-                detail: Поликлиника не найдена.
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: clinic_not_found, detail: Поликлиника не найдена.}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка ввода
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
+              schema: {$ref: '#/components/schemas/Validation'}
               example:
                 detail:
-                - loc:
-                  - query
-                  - clinic_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+                - {loc: [query, clinic_id], type: greater_than_equal, msg: ID должен быть > 0}
       parameters:
       - in: query
         name: clinic_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
     post:
       operationId: createDepartment
@@ -169,60 +117,41 @@ paths:
           description: Создать отделение
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Department'
-              example:
-                id: 1
-                clinic_id: 1
-                name: Терапевтическое отделение
+              schema: {$ref: '#/components/schemas/Department'}
+              example: {id: 1, clinic_id: 1, name: Терапевтическое отделение}
           headers:
             Location:
               description: Адрес ресурса
-              schema:
-                type: string
+              schema: {type: string}
               example: /api/departments/1
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: clinic_not_found
-                detail: Поликлиника не найдена.
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: clinic_not_found, detail: Поликлиника не найдена.}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка ввода
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
+              schema: {$ref: '#/components/schemas/Validation'}
               example:
                 detail:
-                - loc:
-                  - body
-                  - clinic_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+                - {loc: [body, clinic_id], type: greater_than_equal, msg: ID должен быть > 0}
         '409':
-          description: Конфликт. Данные сохранены без изменений.
+          description: Конфликт без записи
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+              schema: {$ref: '#/components/schemas/Error'}
               examples:
                 department_exists:
-                  value:
-                    detail: Отделение с таким названием уже есть в поликлинике.
-                    code: department_exists
+                  value: {detail: Отделение с таким названием уже есть в поликлинике., code: department_exists}
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/DepartmentCreate'
-            example:
-              clinic_id: 1
-              name: '  Терапевтическое отделение  '
+            schema: {$ref: '#/components/schemas/DepartmentCreate'}
+            example: {clinic_id: 1, name: '  Терапевтическое отделение  '}
   /api/departments/{department_id}:
     get:
       operationId: getDepartment
@@ -232,15 +161,12 @@ paths:
           description: Получить отделение с кабинетами и врачами
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/DepartmentDetail'
+              schema: {$ref: '#/components/schemas/DepartmentDetail'}
               example:
                 id: 1
                 clinic_id: 1
                 clinic_name: Поликлиника №01
-                clinic_working_hours:
-                  opens_at: 08:00
-                  closes_at: '20:00'
+                clinic_working_hours: {opens_at: '08:00', closes_at: '20:00'}
                 name: Терапевтическое отделение
                 rooms:
                 - id: 1
@@ -253,39 +179,26 @@ paths:
                     full_name: Соколова Анна Сергеевна
                     specialty: Терапевт
                     slots:
-                    - slot_id: 10
-                      starts_at: '2026-12-24T06:00:00+00:00'
-                      ends_at: '2026-12-24T06:30:00+00:00'
+                    - {slot_id: 10, starts_at: '2026-12-24T06:00:00+00:00', ends_at: '2026-12-24T06:30:00+00:00'}
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: department_not_found
-                detail: Отделение не найдено.
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: department_not_found, detail: Отделение не найдено.}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка ввода
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
+              schema: {$ref: '#/components/schemas/Validation'}
               example:
                 detail:
-                - loc:
-                  - path
-                  - department_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+                - {loc: [path, department_id], type: greater_than_equal, msg: ID должен быть > 0}
       parameters:
       - in: path
         name: department_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
   /api/departments/{department_id}/rooms:
     post:
@@ -296,75 +209,47 @@ paths:
           description: Добавить кабинет
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Room'
-              example:
-                id: 1
-                department_id: 1
-                name: Кабинет 101
-                specialties:
-                - Терапия
-                - Кардиология
-                doctors: []
+              schema: {$ref: '#/components/schemas/Room'}
+              example: {id: 1, department_id: 1, name: Кабинет 101, specialties: [Терапия, Кардиология], doctors: []}
           headers:
             Location:
               description: Адрес ресурса
-              schema:
-                type: string
+              schema: {type: string}
               example: /api/rooms/1
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                code: department_not_found
-                detail: Отделение не найдено.
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: department_not_found, detail: Отделение не найдено.}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка ввода
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
+              schema: {$ref: '#/components/schemas/Validation'}
               example:
                 detail:
-                - loc:
-                  - path
-                  - department_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+                - {loc: [path, department_id], type: greater_than_equal, msg: ID должен быть > 0}
         '409':
-          description: Конфликт. Данные сохранены без изменений.
+          description: Конфликт без записи
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+              schema: {$ref: '#/components/schemas/Error'}
               examples:
                 room_exists:
-                  value:
-                    code: room_exists
-                    detail: Кабинет с таким названием уже есть в отделении.
+                  value: {code: room_exists, detail: Кабинет с таким названием уже есть в отделении.}
       parameters:
       - in: path
         name: department_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/RoomCreate'
-            example:
-              name: Кабинет 101
-              specialties:
-              - Терапия
-              - Кардиология
+            schema: {$ref: '#/components/schemas/RoomCreate'}
+            example: {name: Кабинет 101, specialties: [Терапия, Кардиология]}
   /api/rooms/{room_id}:
     get:
       operationId: getRoom
@@ -374,8 +259,7 @@ paths:
           description: Получить кабинет
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Room'
+              schema: {$ref: '#/components/schemas/Room'}
               example:
                 department_id: 1
                 id: 1
@@ -388,39 +272,24 @@ paths:
                   full_name: Соколова Анна Сергеевна
                   specialty: Терапевт
                   slots:
-                  - slot_id: 10
-                    starts_at: '2026-12-24T06:00:00+00:00'
-                    ends_at: '2026-12-24T06:30:00+00:00'
+                  - {slot_id: 10, starts_at: '2026-12-24T06:00:00+00:00', ends_at: '2026-12-24T06:30:00+00:00'}
         '404':
           description: Объект не найден
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                detail: Кабинет не найден.
-                code: room_not_found
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: Кабинет не найден., code: room_not_found}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка ввода
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
-              example:
-                detail:
-                - loc:
-                  - path
-                  - room_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+              schema: {$ref: '#/components/schemas/Validation'}
+              example: {detail: [{loc: [path, room_id], type: greater_than_equal, msg: ID должен быть > 0}]}
       parameters:
       - in: path
         name: room_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
   /api/rooms/{room_id}/assignments:
     post:
@@ -431,132 +300,182 @@ paths:
           description: Назначить врачу кабинет на выбранные слоты одной даты по МСК
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Assignment'
+              schema: {$ref: '#/components/schemas/Assignment'}
               example:
                 room_id: 1
                 department_id: 1
-                doctor:
-                  id: 1
-                  full_name: Соколова Анна Сергеевна
-                  specialty: Терапевт
+                doctor: {id: 1, full_name: Соколова Анна Сергеевна, specialty: Терапевт}
                 date: '2026-12-24'
                 slots:
-                - slot_id: 10
-                  starts_at: '2026-12-24T06:00:00+00:00'
-                  ends_at: '2026-12-24T06:30:00+00:00'
-                - slot_id: 11
-                  starts_at: '2026-12-24T06:30:00+00:00'
-                  ends_at: '2026-12-24T07:00:00+00:00'
+                - {slot_id: 10, starts_at: '2026-12-24T06:00:00+00:00', ends_at: '2026-12-24T06:30:00+00:00'}
+                - {slot_id: 11, starts_at: '2026-12-24T06:30:00+00:00', ends_at: '2026-12-24T07:00:00+00:00'}
+                assignment_id: 10
           headers:
             Location:
               description: Адрес ресурса
-              schema:
-                type: string
-              example: /api/rooms/1
+              schema: {type: string}
+              example: /api/assignments/10
         '404':
-          description: Объект не найден
+          description: Отсутствует кабинет, врач или хотя бы один слот. Весь запрос отклонён.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                detail: Кабинет не найден.
-                code: room_not_found
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                room_not_found:
+                  value: {code: room_not_found, detail: Кабинет не найден.}
+                doctor_not_found:
+                  value: {code: doctor_not_found, detail: Врач не найден.}
+                slot_not_found:
+                  value: {code: slot_not_found, detail: Слот не найден.}
         '422':
-          description: Ошибка входных данных
+          description: Ошибка формы запроса либо несовместимые данные существующих объектов.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Validation'
-              example:
-                detail:
-                - loc:
-                  - path
-                  - room_id
-                  type: greater_than_equal
-                  msg: Идентификатор должен быть положительным
+              schema: {$ref: '#/components/schemas/Validation'}
+              examples:
+                doctor_clinic_mismatch:
+                  value: {detail: [{loc: [body, doctor_id], msg: Врач из другой поликлиники., type: doctor_clinic_mismatch}]}
+                slot_doctor_mismatch:
+                  value: {detail: [{loc: [body, slot_ids], msg: Слот принадлежит другому врачу., type: slot_doctor_mismatch}]}
+                slot_date_mismatch:
+                  value:
+                    detail:
+                    - {loc: [body, date], msg: Дата слота по МСК не совпадает с выбранной датой., type: slot_date_mismatch}
         '409':
-          description: Конфликт. Данные сохранены без изменений.
+          description: Конфликт без записи
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
+              schema: {$ref: '#/components/schemas/Error'}
               examples:
                 doctor_overlap:
-                  value:
-                    detail: 'Врач уже принимает в другом кабинете в пересекающееся время: кабинет «Кабинет
-                      101», 09:00–09:30 (МСК).'
-                    code: doctor_overlap
+                  value: {detail: Врач уже принимает в другом кабинете в пересекающееся время., code: doctor_overlap}
                 room_overlap:
-                  value:
-                    detail: В кабинете «Кабинет 101» уже принимает другой врач в пересекающееся время.
-                    code: room_overlap
+                  value: {detail: В этом кабинете уже принимает другой врач в пересекающееся время., code: room_overlap}
                 doctor_multiple_rooms_per_day:
-                  value:
-                    detail: Врач уже назначен в кабинет «Кабинет 101» на 2026-12-24. В одну дату допустим только
-                      один кабинет.
-                    code: doctor_multiple_rooms_per_day
+                  value: {detail: Врач уже назначен в другой кабинет на эту дату., code: doctor_multiple_rooms_per_day}
                 outside_clinic_hours:
-                  value:
-                    detail: Слот 20:00–20:30 не укладывается в рабочие часы поликлиники 08:00–20:00 (МСК).
-                    code: outside_clinic_hours
+                  value: {detail: 'Слот 17 выходит за рабочие часы поликлиники 09:00–11:00 (МСК).', code: outside_clinic_hours}
                 slot_already_assigned:
-                  value:
-                    code: slot_already_assigned
-                    detail: Слот уже назначен в этот кабинет.
+                  value: {code: slot_already_assigned, detail: Слот уже назначен в этот кабинет.}
       parameters:
       - in: path
         name: room_id
         required: true
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
+        schema: {$ref: '#/components/schemas/EntityId'}
         example: 1
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AssignmentCreate'
-            example:
-              doctor_id: 1
-              date: '2026-12-24'
-              slot_ids:
-              - 10
-              - 11
-      description: Все слоты должны принадлежать врачу данной поликлиники и выбранной дате. Пакет сохраняется
-        целиком. Приоритет ошибок для всего пакета — doctor_overlap, room_overlap, doctor_multiple_rooms_per_day,
-        outside_clinic_hours, slot_already_assigned.
+            schema: {$ref: '#/components/schemas/AssignmentCreate'}
+            example: {doctor_id: 1, date: '2026-12-24', slot_ids: [10, 11]}
+      description: Все слоты должны принадлежать врачу данной поликлиники и выбранной дате. Пакет сохраняется целиком. Приоритет ошибок для всего
+        пакета — doctor_overlap, room_overlap, doctor_multiple_rooms_per_day, outside_clinic_hours, slot_already_assigned.
+  /api/assignments/{assignment_id}:
+    get:
+      operationId: getAssignment
+      summary: Прочитать исходный пакет назначенных слотов по адресу из Location
+      responses:
+        '200':
+          description: Назначение без последующих добавлений в тот же кабинет
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Assignment'}
+              example:
+                room_id: 1
+                department_id: 1
+                doctor: {id: 1, full_name: Соколова Анна Сергеевна, specialty: Терапевт}
+                date: '2026-12-24'
+                slots:
+                - {slot_id: 10, starts_at: '2026-12-24T06:00:00+00:00', ends_at: '2026-12-24T06:30:00+00:00'}
+                - {slot_id: 11, starts_at: '2026-12-24T06:30:00+00:00', ends_at: '2026-12-24T07:00:00+00:00'}
+                assignment_id: 10
+        '404':
+          description: Объект не найден
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {code: assignment_not_found, detail: Назначение не найдено.}
+        '422':
+          description: Ошибка ввода
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Validation'}
+              example:
+                detail:
+                - {loc: [path, assignment_id], type: greater_than_equal, msg: ID должен быть > 0}
+      parameters:
+      - in: path
+        name: assignment_id
+        required: true
+        schema: {$ref: '#/components/schemas/EntityId'}
+        example: 10
 components:
   schemas:
+    EntityId: {type: integer, minimum: 1, maximum: 9223372036854775807}
     Hours:
       type: object
       properties:
-        opens_at:
-          type: string
-          pattern: ^([01][0-9]|2[0-3]):(00|30)$
-        closes_at:
-          type: string
-          pattern: ^([01][0-9]|2[0-3]):(00|30)$
+        opens_at: {type: string, pattern: '^([01][0-9]|2[0-3]):(00|30)$'}
+        closes_at: {type: string, pattern: '^([01][0-9]|2[0-3]):(00|30)$'}
       required:
       - opens_at
       - closes_at
       additionalProperties: false
-      description: Один ежедневный интервал по МСК. Открытие строго раньше закрытия.
+      description: Один ежедневный интервал по МСК. Для каждого открытия oneOf задаёт только более поздние часы закрытия.
+      oneOf:
+      - {properties: {opens_at: {const: '00:00'}, closes_at: {pattern: '^(00:30|(0[1-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '00:30'}, closes_at: {pattern: '^((0[1-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '01:00'}, closes_at: {pattern: '^(01:30|(0[2-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '01:30'}, closes_at: {pattern: '^((0[2-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '02:00'}, closes_at: {pattern: '^(02:30|(0[3-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '02:30'}, closes_at: {pattern: '^((0[3-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '03:00'}, closes_at: {pattern: '^(03:30|(0[4-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '03:30'}, closes_at: {pattern: '^((0[4-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '04:00'}, closes_at: {pattern: '^(04:30|(0[5-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '04:30'}, closes_at: {pattern: '^((0[5-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '05:00'}, closes_at: {pattern: '^(05:30|(0[6-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '05:30'}, closes_at: {pattern: '^((0[6-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '06:00'}, closes_at: {pattern: '^(06:30|(0[7-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '06:30'}, closes_at: {pattern: '^((0[7-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '07:00'}, closes_at: {pattern: '^(07:30|(0[8-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '07:30'}, closes_at: {pattern: '^((0[8-9]|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '08:00'}, closes_at: {pattern: '^(08:30|(09|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '08:30'}, closes_at: {pattern: '^((09|1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '09:00'}, closes_at: {pattern: '^(09:30|(1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '09:30'}, closes_at: {pattern: '^((1[0-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '10:00'}, closes_at: {pattern: '^(10:30|(1[1-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '10:30'}, closes_at: {pattern: '^((1[1-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '11:00'}, closes_at: {pattern: '^(11:30|(1[2-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '11:30'}, closes_at: {pattern: '^((1[2-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '12:00'}, closes_at: {pattern: '^(12:30|(1[3-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '12:30'}, closes_at: {pattern: '^((1[3-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '13:00'}, closes_at: {pattern: '^(13:30|(1[4-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '13:30'}, closes_at: {pattern: '^((1[4-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '14:00'}, closes_at: {pattern: '^(14:30|(1[5-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '14:30'}, closes_at: {pattern: '^((1[5-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '15:00'}, closes_at: {pattern: '^(15:30|(1[6-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '15:30'}, closes_at: {pattern: '^((1[6-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '16:00'}, closes_at: {pattern: '^(16:30|(1[7-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '16:30'}, closes_at: {pattern: '^((1[7-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '17:00'}, closes_at: {pattern: '^(17:30|(1[8-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '17:30'}, closes_at: {pattern: '^((1[8-9]|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '18:00'}, closes_at: {pattern: '^(18:30|(19|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '18:30'}, closes_at: {pattern: '^((19|2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '19:00'}, closes_at: {pattern: '^(19:30|(2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '19:30'}, closes_at: {pattern: '^((2[0-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '20:00'}, closes_at: {pattern: '^(20:30|(2[1-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '20:30'}, closes_at: {pattern: '^((2[1-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '21:00'}, closes_at: {pattern: '^(21:30|(2[2-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '21:30'}, closes_at: {pattern: '^((2[2-3]):[03]0)$'}}}
+      - {properties: {opens_at: {const: '22:00'}, closes_at: {pattern: '^(22:30|(23):[03]0)$'}}}
+      - {properties: {opens_at: {const: '22:30'}, closes_at: {pattern: '^((23):[03]0)$'}}}
+      - {properties: {opens_at: {const: '23:00'}, closes_at: {pattern: '^(23:30)$'}}}
     DepartmentCreate:
       type: object
       properties:
-        clinic_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        clinic_id: {$ref: '#/components/schemas/EntityId'}
+        name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
       required:
       - clinic_id
       - name
@@ -564,19 +483,9 @@ components:
     Department:
       type: object
       properties:
-        id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        clinic_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        id: {$ref: '#/components/schemas/EntityId'}
+        clinic_id: {$ref: '#/components/schemas/EntityId'}
+        name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
       required:
       - id
       - clinic_id
@@ -584,23 +493,14 @@ components:
       additionalProperties: false
     Departments:
       type: array
-      items:
-        $ref: '#/components/schemas/Department'
+      items: {$ref: '#/components/schemas/Department'}
     RoomCreate:
       type: object
       properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
         specialties:
           type: array
-          items:
-            type: string
-            minLength: 1
-            maxLength: 120
-            pattern: \S
+          items: {type: string, minLength: 1, maxLength: 120, pattern: \S}
           minItems: 1
           uniqueItems: true
       required:
@@ -610,32 +510,17 @@ components:
     Room:
       type: object
       properties:
-        department_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        department_id: {$ref: '#/components/schemas/EntityId'}
+        id: {$ref: '#/components/schemas/EntityId'}
+        name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
         specialties:
           type: array
-          items:
-            type: string
-            minLength: 1
-            maxLength: 120
-            pattern: \S
+          items: {type: string, minLength: 1, maxLength: 120, pattern: \S}
           minItems: 1
           uniqueItems: true
         doctors:
           type: array
-          items:
-            $ref: '#/components/schemas/DoctorSlots'
+          items: {$ref: '#/components/schemas/DoctorSlots'}
       required:
       - department_id
       - id
@@ -646,28 +531,16 @@ components:
     RoomView:
       type: object
       properties:
-        id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        id: {$ref: '#/components/schemas/EntityId'}
+        name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
         specialties:
           type: array
-          items:
-            type: string
-            minLength: 1
-            maxLength: 120
-            pattern: \S
+          items: {type: string, minLength: 1, maxLength: 120, pattern: \S}
           minItems: 1
           uniqueItems: true
         doctors:
           type: array
-          items:
-            $ref: '#/components/schemas/DoctorSlots'
+          items: {$ref: '#/components/schemas/DoctorSlots'}
       required:
       - id
       - name
@@ -677,16 +550,9 @@ components:
     Slot:
       type: object
       properties:
-        slot_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        starts_at:
-          type: string
-          format: date-time
-        ends_at:
-          type: string
-          format: date-time
+        slot_id: {$ref: '#/components/schemas/EntityId'}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
       required:
       - slot_id
       - starts_at
@@ -695,20 +561,9 @@ components:
     Doctor:
       type: object
       properties:
-        id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        full_name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
-        specialty:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        id: {$ref: '#/components/schemas/EntityId'}
+        full_name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
+        specialty: {type: string, minLength: 1, maxLength: 120, pattern: \S}
       required:
       - id
       - full_name
@@ -717,24 +572,12 @@ components:
     DoctorSlots:
       type: object
       properties:
-        id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        full_name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
-        specialty:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        id: {$ref: '#/components/schemas/EntityId'}
+        full_name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
+        specialty: {type: string, minLength: 1, maxLength: 120, pattern: \S}
         slots:
           type: array
-          items:
-            $ref: '#/components/schemas/Slot'
+          items: {$ref: '#/components/schemas/Slot'}
       required:
       - id
       - full_name
@@ -744,30 +587,14 @@ components:
     DepartmentDetail:
       type: object
       properties:
-        id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        clinic_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        clinic_name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
-        clinic_working_hours:
-          $ref: '#/components/schemas/Hours'
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-          pattern: \S
+        id: {$ref: '#/components/schemas/EntityId'}
+        clinic_id: {$ref: '#/components/schemas/EntityId'}
+        clinic_name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
+        clinic_working_hours: {$ref: '#/components/schemas/Hours'}
+        name: {type: string, minLength: 1, maxLength: 120, pattern: \S}
         rooms:
           type: array
-          items:
-            $ref: '#/components/schemas/RoomView'
+          items: {$ref: '#/components/schemas/RoomView'}
       required:
       - id
       - clinic_id
@@ -779,19 +606,11 @@ components:
     AssignmentCreate:
       type: object
       properties:
-        doctor_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        date:
-          type: string
-          format: date
+        doctor_id: {$ref: '#/components/schemas/EntityId'}
+        date: {type: string, format: date}
         slot_ids:
           type: array
-          items:
-            type: integer
-            minimum: 1
-            maximum: 9223372036854775807
+          items: {$ref: '#/components/schemas/EntityId'}
           minItems: 1
           uniqueItems: true
       required:
@@ -802,37 +621,27 @@ components:
     Assignment:
       type: object
       properties:
-        room_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        department_id:
-          type: integer
-          minimum: 1
-          maximum: 9223372036854775807
-        doctor:
-          $ref: '#/components/schemas/Doctor'
-        date:
-          type: string
-          format: date
+        room_id: {$ref: '#/components/schemas/EntityId'}
+        department_id: {$ref: '#/components/schemas/EntityId'}
+        doctor: {$ref: '#/components/schemas/Doctor'}
+        date: {type: string, format: date}
         slots:
           type: array
-          items:
-            $ref: '#/components/schemas/Slot'
+          items: {$ref: '#/components/schemas/Slot'}
+        assignment_id: {$ref: '#/components/schemas/EntityId'}
       required:
       - room_id
       - department_id
       - doctor
       - date
       - slots
+      - assignment_id
       additionalProperties: false
     Error:
       type: object
       properties:
-        detail:
-          type: string
-        code:
-          type: string
+        detail: {type: string}
+        code: {type: string}
       required:
       - detail
       - code
@@ -851,14 +660,9 @@ components:
             properties:
               loc:
                 type: array
-                items:
-                  type:
-                  - string
-                  - integer
-              msg:
-                type: string
-              type:
-                type: string
+                items: {type: [string, integer]}
+              msg: {type: string}
+              type: {type: string}
       required:
       - detail
       additionalProperties: false

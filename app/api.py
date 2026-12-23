@@ -149,8 +149,12 @@ def create_api_router(repository: ClinicRepository) -> APIRouter:
     )
     def assign_slots(room_id: EntityId, data: AssignmentCreate, response: Response) -> Assignment:
         assignment = repository.assign_slots(room_id, data)
-        response.headers["Location"] = f"/api/rooms/{room_id}"
+        response.headers["Location"] = f"/api/assignments/{assignment.assignment_id}"
         return assignment
+
+    @departments.get("/assignments/{assignment_id}", operation_id="getAssignment")
+    def get_assignment(assignment_id: EntityId) -> Assignment:
+        return repository.get_assignment(assignment_id)
 
     router.include_router(departments)
     return router

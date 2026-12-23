@@ -329,6 +329,7 @@ class DepartmentDetail(Department):
 
 
 class Assignment(BaseModel):
+    assignment_id: EntityId
     room_id: EntityId
     department_id: EntityId
     doctor: RoomDoctor
