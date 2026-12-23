@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from app.errors import (
     ConflictError,
+    DepartmentIssue,
     NotFoundError,
     ScheduleConflictError,
     ScheduleValidationError,
@@ -22,8 +23,12 @@ from app.models import (
     NOTE_MAX_LENGTH,
     AppointmentCreate,
     AppointmentStatus,
+    AssignmentCreate,
+    DepartmentCreate,
     EntityId,
+    Hours,
     PatientCreate,
+    RoomCreate,
     ScheduleCreate,
     VisitComplete,
     local_today,
@@ -100,10 +105,10 @@ def create_web_router(repository: ClinicRepository, templates: Jinja2Templates) 
     )
 
     def render(
-        request: Request, name: str, *, status_code: int = 200, **context: object
+        request: Request, template: str, *, status_code: int = 200, **context: object
     ) -> HTMLResponse:
         return templates.TemplateResponse(
-            request=request, name=name, context=context, status_code=status_code
+            request=request, name=template, context=context, status_code=status_code
         )
 
     def schedule_manage_page(
@@ -442,5 +447,146 @@ def create_web_router(repository: ClinicRepository, templates: Jinja2Templates) 
                 request, appointment_id, status_code=409, error=str(error), note=note
             )
         return RedirectResponse(f"/appointments/{appointment_id}?notice=completed", status_code=303)
+
+    @router.get("/departments", response_class=HTMLResponse)
+    def departments(request: Request, clinic_id: EntityId | None = None, saved: bool = False):
+        return department_list(request, clinic_id, saved=saved)
+
+    def department_list(request, clinic_id, *, saved=False, error="", status=200, **values):
+        clinics = repository.list_clinics()
+        if clinic_id is None and clinics:
+            clinic_id = clinics[0].id
+        return render(
+            request,
+            "departments.html",
+            nav="departments",
+            clinics=clinics,
+            clinic_id=clinic_id,
+            hours=repository.clinic_hours(clinic_id) if clinic_id else None,
+            departments=repository.list_departments(clinic_id) if clinic_id else [],
+            saved=saved,
+            error=error,
+            status_code=status,
+            **values,
+        )
+
+    @router.post("/departments", response_model=None)
+    def edit_clinic(
+        request: Request,
+        clinic_id: Annotated[EntityId, Form()],
+        action: Annotated[str, Form()],
+        name: Annotated[str, Form()] = "",
+        opens_at: Annotated[str, Form()] = "",
+        closes_at: Annotated[str, Form()] = "",
+    ):
+        try:
+            if action == "hours":
+                repository.clinic_hours(clinic_id, Hours(opens_at=opens_at, closes_at=closes_at))
+            elif action == "department":
+                repository.create_department(DepartmentCreate(clinic_id=clinic_id, name=name))
+            else:
+                raise ValueError
+        except DepartmentIssue as exc:
+            if exc.code.endswith("_not_found"):
+                raise
+            return department_list(
+                request,
+                clinic_id,
+                error=str(exc),
+                status=409,
+                name=name,
+                opens_at=opens_at,
+                closes_at=closes_at,
+            )
+        except ValueError:
+            return department_list(
+                request,
+                clinic_id,
+                error="Проверьте название или часы работы. Укажите время с шагом 30 минут.",
+                status=422,
+                name=name,
+                opens_at=opens_at,
+                closes_at=closes_at,
+            )
+        return RedirectResponse(f"/departments?clinic_id={clinic_id}&saved=true", 303)
+
+    def department_page(
+        request, department_id, day, *, saved=False, error="", status=200, **values
+    ):
+        dep = repository.get_department(department_id)
+        return render(
+            request,
+            "department.html",
+            nav="departments",
+            dep=dep,
+            day=day,
+            slots=repository.list_slots(dep.clinic_id, day),
+            saved=saved,
+            error=error,
+            status_code=status,
+            **values,
+        )
+
+    @router.get("/departments/{department_id}", response_class=HTMLResponse)
+    def show_department(
+        request: Request, department_id: EntityId, day: date | None = None, saved: bool = False
+    ):
+        return department_page(request, department_id, day or local_today(), saved=saved)
+
+    @router.post("/departments/{department_id}", response_model=None)
+    def edit_department(
+        request: Request,
+        department_id: EntityId,
+        day: Annotated[date, Form()],
+        name: Annotated[str, Form()] = "",
+        specialties: Annotated[str, Form()] = "",
+        room_id: Annotated[EntityId | None, Form()] = None,
+        doctor_id: Annotated[EntityId | None, Form()] = None,
+        slot_ids: Annotated[list[EntityId] | None, Form()] = None,
+    ):
+        values = dict(
+            name=name,
+            specialties=specialties,
+            room_id=room_id,
+            doctor_id=doctor_id,
+            selected=slot_ids or [],
+        )
+        try:
+            if room_id is None:
+                repository.create_room(
+                    department_id, RoomCreate(name=name, specialties=specialties.split(","))
+                )
+            else:
+                if repository.get_room(room_id).department_id != department_id:
+                    raise ValueError
+                repository.assign_slots(
+                    room_id,
+                    AssignmentCreate(
+                        doctor_id=doctor_id, date=day.isoformat(), slot_ids=slot_ids or []
+                    ),
+                )
+        except DepartmentIssue as exc:
+            if exc.code.endswith("_not_found"):
+                raise
+            return department_page(
+                request,
+                department_id,
+                day,
+                error=str(exc),
+                status=422 if exc.field else 409,
+                **values,
+            )
+        except ValueError:
+            return department_page(
+                request,
+                department_id,
+                day,
+                error="Выберите время приёма."
+                if room_id
+                else "Укажите кабинет и неповторяющиеся специализации.",
+                status=422,
+                **values,
+            )
+        return RedirectResponse(f"/departments/{department_id}?day={day}&saved=true", 303)
 
     return router

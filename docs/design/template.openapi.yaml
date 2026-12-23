@@ -1,0 +1,91 @@
+# Контракт новых операций — спецификация OpenAPI 3.1.
+#
+# 1. Скопируйте файл в docs/design/departments.openapi.yaml и заполните.
+# 2. Текст в двойных фигурных скобках — заглушка: пока осталась хоть одна заглушка,
+#    автоматическая проверка не пройдёт. Строки с решёткой можно не удалять.
+# 3. Коды ответов пишите в кавычках: '200', '201', '409'.
+# 4. Существующие операции /api/... сюда не включайте: их не меняют.
+# 5. Посмотреть спецификацию наглядно можно в Swagger Editor: https://editor.swagger.io
+#
+# Образец одной заполненной операции (она уже есть в API — не копируйте её в контракт):
+#
+#   /api/appointments/{appointment_id}/complete:
+#     post:
+#       operationId: completeAppointment
+#       summary: Завершить приём с заметкой
+#       requestBody:
+#         required: true
+#         content:
+#           application/json:
+#             schema:
+#               $ref: '#/components/schemas/VisitComplete'
+#             example: {"note": "Проведён плановый приём."}
+#       responses:
+#         '200':
+#           description: Запись на приём после завершения
+#           content:
+#             application/json:
+#               schema:
+#                 $ref: '#/components/schemas/Appointment'
+#               example: {"id": 8, "status": "completed", "note": "Проведён плановый приём."}
+#         '409':
+#           description: Завершить нельзя: приём не начался или уже завершён
+#           content:
+#             application/json:
+#               schema:
+#                 $ref: '#/components/schemas/Error'
+#               example: {"detail": "Завершить можно только запланированный приём."}
+#
+# Поля заметки, записи и так далее описаны в components/schemas.
+
+openapi: 3.1.0
+info:
+  title: Управление отделениями — контракт новых операций
+  version: "0.1"
+  description: >
+    {{новые операции JSON API для управления отделениями}}
+
+paths:
+  /api/{{путь первой новой операции, параметры в фигурных скобках}}:
+    "{{метод: get, post, put или patch}}":
+      operationId: "{{camelCase, уникальный, например addDepartment}}"
+      summary: "{{что делает операция}}"
+      requestBody:  # только когда у запроса есть тело; для GET удалите этот блок
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/{{ИмяСхемыЗапроса}}'
+            example: "{{пример тела запроса}}"
+      responses:
+        '200':  # код успеха: 200 или 201
+          description: "{{что вернётся в случае успеха}}"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/{{ИмяСхемыОтвета}}'
+              example: "{{пример успешного ответа}}"
+        '409':  # код ошибки; для каждого правила — свой текст отказа в detail
+          description: "{{когда возникает ошибка}}"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: "{{пример ответа с ошибкой}}"
+
+components:
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          description: Текст ошибки для пользователя — так же оформлены ошибки существующего API.
+    "{{ИмяСхемыЗапроса}}":
+      type: object
+      required: ["{{обязательное поле}}"]
+      properties:
+        "{{поле}}":
+          type: "{{string, integer, boolean, array или object}}"
+          description: "{{что означает поле}}"

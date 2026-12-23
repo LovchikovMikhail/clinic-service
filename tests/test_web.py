@@ -1,7 +1,9 @@
+from datetime import timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
-from app.models import LOCAL_TIMEZONE
+from app.models import LOCAL_TIMEZONE, local_today
 from app.repository import ClinicRepository
 
 
@@ -27,6 +29,124 @@ def test_schedule_and_booking_flow(client: TestClient, repository: ClinicReposit
     assert response.status_code == 303
     assert "Запись отменена." in client.get(response.headers["location"]).text
     assert repository.get_slot(1).is_available
+
+
+def test_manage_schedule_and_book_new_slot(
+    client: TestClient, repository: ClinicRepository
+) -> None:
+    day = local_today() + timedelta(days=4)
+    for clinic_id, doctor, other in ((1, "Соколова", "Белов"), (2, "Белов", "Соколова")):
+        response = client.get("/schedule/manage", params={"clinic_id": clinic_id, "date": day})
+        assert response.status_code == 200
+        assert f'value="{day.isoformat()}"' in response.text
+        assert doctor in response.text
+        assert other not in response.text
+
+    response = client.post(
+        "/schedule/manage",
+        data={
+            "clinic_id": 1,
+            "doctor_id": 1,
+            "date": day.isoformat(),
+            "start_time": "00:00",
+            "end_time": "02:00",
+            "break_start": "01:00",
+            "break_end": "01:30",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert (
+        response.headers["location"] == f"/?clinic_id=1&date={day}&notice=schedule_added&created=3"
+    )
+    page = client.get(response.headers["location"])
+    assert "Расписание добавлено. Создано слотов: 3." in page.text
+    slots = client.get("/api/slots", params={"clinic_id": 1, "date": day}).json()
+    utc_day = day - timedelta(days=1)
+    assert [slot["starts_at"] for slot in slots] == [
+        f"{utc_day}T21:00:00Z",
+        f"{utc_day}T21:30:00Z",
+        f"{utc_day}T22:30:00Z",
+    ]
+    assert all(slot["is_available"] for slot in slots)
+    slot_id = slots[0]["id"]
+    assert f"/appointments/new?slot_id={slot_id}" in page.text
+    assert "/schedule/manage?clinic_id=1" in page.text
+    booked = client.post(
+        "/appointments", data={"slot_id": slot_id, "patient_id": 1}, follow_redirects=False
+    )
+    assert booked.status_code == 303
+    assert repository.list_appointments()[0].slot_id == slot_id
+
+
+@pytest.mark.parametrize(
+    "invalid_values, message",
+    [
+        ({"date": "2026-02-30"}, "Укажите корректную дату."),
+        ({"start_time": "12:10"}, "начинаться и заканчиваться в :00 или :30."),
+        ({"start_time": "12:00:01"}, "Укажите время в формате ЧЧ:ММ."),
+        ({"start_time": ""}, "Укажите начало и окончание рабочего интервала."),
+        ({"end_time": "09:00"}, "Окончание рабочего интервала должно быть позже начала"),
+        (
+            {"break_start": "12:30"},
+            "Укажите и начало, и окончание перерыва или оставьте оба поля пустыми.",
+        ),
+        (
+            {"break_start": "12:30", "break_end": "13:10"},
+            "начинаться и заканчиваться в :00 или :30.",
+        ),
+        (
+            {"break_start": "12:00", "break_end": "12:30"},
+            "Перерыв должен находиться строго внутри рабочего интервала",
+        ),
+        (
+            {"break_start": "13:00", "break_end": "12:30"},
+            "Окончание перерыва должно быть позже начала.",
+        ),
+        ({"date": "2000-01-01"}, "Дата не может быть в прошлом."),
+        ({"doctor_id": "3"}, "Выберите врача из выбранной поликлиники."),
+    ],
+)
+def test_manage_schedule_errors_explain_problem(
+    client: TestClient, invalid_values: dict[str, str], message: str
+) -> None:
+    day = local_today() + timedelta(days=4)
+    values = {
+        "clinic_id": "1",
+        "doctor_id": "1",
+        "date": day.isoformat(),
+        "start_time": "12:00",
+        "end_time": "14:00",
+    }
+    response = client.post("/schedule/manage", data=values | invalid_values)
+    assert response.status_code == 422
+    assert message in response.text
+    assert f'value="{invalid_values.get("end_time", "14:00")}"' in response.text
+    assert client.get("/api/slots", params={"clinic_id": 1, "date": day}).json() == []
+
+
+def test_manage_schedule_rejects_existing_slot_during_break(
+    client: TestClient, repository: ClinicRepository
+) -> None:
+    day = repository.get_slot(1).starts_at.astimezone(LOCAL_TIMEZONE).date()
+    slots_before = repository.list_slots(1, day)
+    response = client.post(
+        "/schedule/manage",
+        data={
+            "clinic_id": 1,
+            "doctor_id": 1,
+            "date": day.isoformat(),
+            "start_time": "09:30",
+            "end_time": "11:30",
+            "break_start": "10:00",
+            "break_end": "11:00",
+        },
+    )
+    assert response.status_code == 409
+    assert "У врача уже есть расписание на это время" in response.text
+    assert 'value="1" selected' in response.text
+    assert 'value="09:30"' in response.text
+    assert repository.list_slots(1, day) == slots_before
 
 
 def test_patient_form_errors_preserve_input(client: TestClient) -> None:

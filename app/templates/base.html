@@ -17,6 +17,7 @@
           <span>Поликлиника<span class="brand-caption">Информационная система</span></span>
         </a>
         <nav aria-label="Главное меню">
+          <a href="/departments" {% if nav == "departments" %}aria-current="page"{% endif %}>Отделения</a>
           <a href="/" {% if nav == 'schedule' %}aria-current="page"{% endif %}>Расписание</a>
           <a href="/appointments" {% if nav == 'appointments' %}aria-current="page"{% endif %}>Приёмы</a>
           <a href="/patients" {% if nav == 'patients' %}aria-current="page"{% endif %}>Пациенты</a>

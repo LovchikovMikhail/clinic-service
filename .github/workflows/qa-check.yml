@@ -182,7 +182,7 @@ jobs:
 
           jq -n --rawfile rubric .github/qa-rubric.md \
                 --rawfile user qa/prompt.txt \
-                '{model: env.LLM_MODEL, messages: [{role: "system", content: $rubric}, {role: "user", content: $user}], temperature: 0.2, max_tokens: 4000}' \
+                '{model: env.LLM_MODEL, messages: [{role: "system", content: $rubric}, {role: "user", content: $user}], temperature: 0.2, max_tokens: 32000}' \
             > qa/payload.json
 
           code=$(curl -sS -o qa/response.json -w '%{http_code}' -X POST "$LLM_BASE_URL" \

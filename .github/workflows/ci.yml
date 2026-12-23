@@ -12,6 +12,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DESIGN_DOC: docs/design/departments.md
+  DESIGN_SPEC: docs/design/departments.openapi.yaml
+
 jobs:
   checks:
     name: Проверки
@@ -51,4 +55,133 @@ jobs:
           name: e2e-results
           path: test-results/
           retention-days: 7
+          if-no-files-found: ignore
+
+  design:
+    name: Документ проектирования
+    # Проверка адресована студентам: их pull request приходят из форков. Для ведущих
+    # репозитория (их ветки лежат в нём) и для push в master она не запускается.
+    # Поле author_association не подходит: при закрытом членстве в организации
+    # оно равно CONTRIBUTOR, а не MEMBER.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v7
+
+      - name: Подготовить Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Установить зависимости
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Проверить документ и контракт
+        run: python .github/scripts/design_check.py "$DESIGN_DOC" "$DESIGN_SPEC"
+
+  round:
+    name: Раунд
+    # Раунд объявляется файлом .github/round на ветке-основе: переменные репозитория
+    # в pull request из форка недоступны — ни контекстом vars, ни через API (403).
+    # Файл читается из ветки-основы, а не из pull request: автор pull request не
+    # влияет на объявленный раунд.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      round: ${{ steps.round.outputs.round }}
+    steps:
+      - name: Получить ветку-основу
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 1
+
+      - name: Определить раунд
+        id: round
+        run: |
+          set -euo pipefail
+          value=""
+          [ -f .github/round ] && value=$(tr -d '[:space:]' < .github/round)
+          echo "раунд из .github/round: ${value:-файла нет}"
+          case "$value" in
+            3) echo "round=3" >> "$GITHUB_OUTPUT" ;;
+            *) echo "round=2" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  implementation:
+    name: Реализация (раунд 3)
+    # Проверка адресована студентам и запускается, только когда раунд 3 объявлен
+    # файлом .github/round на ветке-основе (в раунде 2 реализации ещё нет). Условие
+    # то же, что у документа проектирования: только pull request из форков.
+    # Workflow читается из merge-коммита pull request, поэтому скрипты проверки
+    # запускаются из ветки master, а не из pull request студента.
+    needs: round
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true && needs.round.outputs.round == '3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+      SCRIPT: .github/scripts/round3_check.py
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # нужна ветка master: с ней сравниваются операции API и тесты
+
+      - name: Подготовить Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Установить зависимости
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Подготовить master
+        run: |
+          master="$RUNNER_TEMP/master"
+          base="$RUNNER_TEMP/base"
+          mkdir -p "$master" qa
+          git worktree add "$base" "origin/$BASE_BRANCH"
+          # Тесты master — отдельно: с ними сверяется, что ни один существующий тест не удалён.
+          git archive "origin/$BASE_BRANCH" tests | tar -x -C "$master"
+          # Тесты студента — к приложению master: так проверяется, что они падают без реализации.
+          rm -rf "$base/tests"
+          cp -r tests "$base/tests"
+
+      - name: Описать API приложения и master
+        run: |
+          python "$RUNNER_TEMP/base/$SCRIPT" openapi > qa/openapi.json
+          (cd "$RUNNER_TEMP/base" && python "$RUNNER_TEMP/base/$SCRIPT" openapi) > qa/openapi-base.json
+
+      - name: Тесты сценариев на master без реализации
+        # Тесты обязаны провалиться, поэтому код возврата pytest не важен: важен отчёт JUnit.
+        run: |
+          files=$(python "$RUNNER_TEMP/base/$SCRIPT" files --document "$DESIGN_DOC" --tests tests)
+          if [ -n "$files" ]; then
+            cd "$RUNNER_TEMP/base"
+            python -m pytest $files -q -p no:cacheprovider --continue-on-collection-errors \
+              --junitxml="$GITHUB_WORKSPACE/qa/base-results.xml" || true
+          fi
+
+      - name: Проверить реализацию
+        run: |
+          python "$RUNNER_TEMP/base/$SCRIPT" check \
+            --document "$DESIGN_DOC" --contract "$DESIGN_SPEC" \
+            --openapi qa/openapi.json --base-openapi qa/openapi-base.json \
+            --tests tests --base-tests "$RUNNER_TEMP/master/tests" \
+            --base-results qa/base-results.xml \
+            --facts qa/round3-facts.md --problems qa/round3-problems.txt
+
+      - name: Сохранить факты для бота
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: round3
+          path: qa/
+          retention-days: 14
           if-no-files-found: ignore

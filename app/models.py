@@ -17,6 +17,8 @@ from pydantic import (
 
 LOCAL_TIMEZONE = timezone(timedelta(hours=3), name="МСК")
 NAME_MAX_LENGTH = 120
+SLOT_DURATION = timedelta(minutes=30)
+SCHEDULE_START_IN_PAST = "Рабочий интервал должен начинаться в будущем."
 NOTE_MAX_LENGTH = 4000
 EntityId = Annotated[int, Field(ge=1, le=2**63 - 1)]
 TIME_PATTERN = re.compile(r"^(?P<hour>[0-9]{2}):(?P<minute>[0-9]{2})(?::00)?$")
@@ -238,6 +240,32 @@ class ScheduleCreate(InputModel):
             raise ValueError(BREAK_PAIR_MESSAGE)
         return self
 
+    @property
+    def starts_at(self) -> datetime:
+        return datetime.combine(self.date, self.start_time, LOCAL_TIMEZONE)
+
+    @property
+    def ends_at(self) -> datetime:
+        return datetime.combine(self.date, self.end_time, LOCAL_TIMEZONE)
+
+    def slot_bounds(self) -> list[tuple[datetime, datetime]]:
+        sections = [(self.starts_at, self.ends_at)]
+        if self.break_start is not None and self.break_end is not None:
+            sections = [
+                (self.starts_at, datetime.combine(self.date, self.break_start, LOCAL_TIMEZONE)),
+                (datetime.combine(self.date, self.break_end, LOCAL_TIMEZONE), self.ends_at),
+            ]
+        slots = []
+        for start, end in sections:
+            while start < end:
+                next_start = start + SLOT_DURATION
+                slots.append((start, next_start))
+                start = next_start
+        return slots
+
+
+ScheduleIntervalCreate = ScheduleCreate
+
 
 class Clinic(BaseModel):
     id: EntityId
@@ -321,3 +349,112 @@ class PatientCard(BaseModel):
     patient: Patient
     appointments: list[Appointment]
     lab_results: list[LabResult]
+
+
+Clock = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):(00|30)$")]
+Label = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00]+$")]
+StrictId = Annotated[EntityId, Field(strict=True)]
+
+
+class Hours(InputModel):
+    opens_at: Clock
+    closes_at: Clock
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.opens_at >= self.closes_at:
+            raise ValueError("Закрытие должно быть позже открытия.")
+        return self
+
+    def contains(self, start: datetime, end: datetime) -> bool:
+        start = start.astimezone(LOCAL_TIMEZONE)
+        end = end.astimezone(LOCAL_TIMEZONE)
+        opening = time.fromisoformat(self.opens_at)
+        closing = time.fromisoformat(self.closes_at)
+        return start.date() == end.date() and opening <= start.time() < end.time() <= closing
+
+
+class DepartmentCreate(InputModel):
+    clinic_id: StrictId
+    name: Label
+
+
+class Department(DepartmentCreate):
+    id: EntityId
+
+
+class RoomCreate(InputModel):
+    name: Label
+    specialties: list[Label] = Field(min_length=1, json_schema_extra={"uniqueItems": True})
+
+    @field_validator("specialties")
+    @classmethod
+    def distinct(cls, values: list[str]) -> list[str]:
+        if len(set(values)) != len(values):
+            raise ValueError("Специализации не должны повторяться.")
+        return values
+
+
+class AssignmentCreate(InputModel):
+    doctor_id: StrictId
+    day: date = Field(alias="date")
+    slot_ids: list[StrictId] = Field(min_length=1, json_schema_extra={"uniqueItems": True})
+
+    @field_validator("day", mode="before")
+    @classmethod
+    def calendar_day(cls, value):
+        if not isinstance(value, str) or len(value) != 10 or value[4] != "-" or value[7] != "-":
+            raise ValueError("Дата должна иметь формат ГГГГ-ММ-ДД.")
+        return value
+
+    @field_validator("slot_ids")
+    @classmethod
+    def distinct(cls, values: list[int]) -> list[int]:
+        if len(set(values)) != len(values):
+            raise ValueError("Слоты не должны повторяться.")
+        return values
+
+
+class AssignedSlot(BaseModel):
+    slot_id: EntityId
+    starts_at: datetime
+    ends_at: datetime
+
+
+class RoomDoctor(BaseModel):
+    id: EntityId
+    full_name: str
+    specialty: str
+
+
+class DoctorSlots(RoomDoctor):
+    slots: list[AssignedSlot] = Field(default_factory=list)
+
+
+class RoomView(RoomCreate):
+    id: EntityId
+    doctors: list[DoctorSlots] = Field(default_factory=list)
+
+
+class Room(RoomView):
+    department_id: EntityId
+
+
+class DepartmentDetail(Department):
+    clinic_name: str
+    clinic_working_hours: Hours
+    rooms: list[RoomView]
+
+
+class Assignment(BaseModel):
+    assignment_id: EntityId
+    room_id: EntityId
+    department_id: EntityId
+    doctor: RoomDoctor
+    day: date = Field(alias="date")
+    slots: list[AssignedSlot]
+
+
+class DepartmentError(BaseModel):
+    detail: str
+    code: str

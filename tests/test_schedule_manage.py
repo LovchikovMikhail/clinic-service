@@ -126,7 +126,7 @@ def test_create_schedule_without_break_and_book_slot(
     assert booking.status_code == 201
     assert "Соколова Анна Сергеевна" in client.get("/appointments").text
     with repository._connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 def test_break_excludes_slots(client: TestClient, repository: ClinicRepository) -> None:
@@ -591,7 +591,7 @@ def test_empty_database_and_clinic_without_doctors(tmp_path: Path) -> None:
 
         with repository._connect() as connection:
             connection.execute(
-                "INSERT INTO clinics VALUES (1, 'Поликлиника без врачей', 'ул. Пустая, д. 1')"
+                "INSERT INTO clinics (id,name,address) VALUES (1, 'Поликлиника без врачей', 'ул. Пустая, д. 1')"
             )
         page = client.get("/schedule/manage")
         assert page.status_code == 200

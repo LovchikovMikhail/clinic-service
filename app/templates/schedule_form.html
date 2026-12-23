@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Управление расписанием{% endblock %}
+{% macro invalid(field) %}{% if errors.get(field) %} aria-invalid="true" aria-describedby="{{ field }}-error"{% endif %}{% endmacro %}
+{% macro field_error(field) %}
+  {% if errors.get(field) %}<p class="field-error" id="{{ field }}-error">{{ errors[field] }}</p>{% endif %}
+{% endmacro %}
+{% macro time_field(name, label, required=false) %}
+  <div class="field">
+    <label for="{{ name }}">{{ label }}{% if required %} <span class="required">*</span>{% endif %}</label>
+    <input id="{{ name }}" name="{{ name }}" type="time" min="00:00" step="1800" value="{{ values.get(name, '') }}"{% if required %} required{% endif %}{{ invalid(name) }}>
+    {{ field_error(name) }}
+  </div>
+{% endmacro %}
+{% block content %}
+<a class="back-link" href="/">← Расписание приёмов</a>
+<div class="page-heading">
+  <div>
+    <h1>Управление расписанием</h1>
+    <p class="subtitle">Добавьте рабочий интервал врача. Время приёмов — московское (UTC+3).</p>
+  </div>
+</div>
+{% if clinics %}
+<div class="detail-layout">
+  <div class="stack">
+    <form class="toolbar panel schedule-clinic" action="/schedule/manage" method="get">
+      {% if not errors.get('date') %}<input type="hidden" name="date" value="{{ values.get('date', '') }}">{% endif %}
+      <div class="field clinic-field">
+        <label for="clinic_id">Поликлиника</label>
+        <select id="clinic_id" name="clinic_id" required{{ invalid('clinic_id') }}>
+          {% if not clinic %}<option value="" selected disabled>Выберите поликлинику</option>{% endif %}
+          {% for item in clinics %}<option value="{{ item.id }}"{% if clinic and item.id == clinic.id %} selected{% endif %}>{{ item.name }} · {{ item.address }}</option>{% endfor %}
+        </select>
+        {{ field_error('clinic_id') }}
+      </div>
+      <button class="button button-secondary" type="submit">Показать врачей</button>
+    </form>
+    {% if doctors %}
+    <form class="panel form-panel" action="/schedule/manage" method="post">
+      <input type="hidden" name="clinic_id" value="{{ clinic.id }}">
+      {% if errors %}<div class="alert alert-error" role="alert">{{ errors.get('form', 'Проверьте отмеченные поля.') }}</div>{% endif %}
+      <div class="form-row">
+        <div class="field">
+          <label for="doctor_id">Врач <span class="required">*</span></label>
+          <select id="doctor_id" name="doctor_id" required{{ invalid('doctor_id') }}>
+            <option value="">Выберите врача</option>
+            {% for doctor in doctors %}<option value="{{ doctor.id }}"{% if values.get('doctor_id') == doctor.id|string %} selected{% endif %}>{{ doctor.full_name }} · {{ doctor.specialty }}</option>{% endfor %}
+          </select>
+          {{ field_error('doctor_id') }}
+        </div>
+        <div class="field">
+          <label for="date">Дата <span class="required">*</span></label>
+          <input id="date" name="date" type="date" min="{{ today.isoformat() }}" value="{{ values.get('date', '') }}" required{{ invalid('date') }}>
+          {{ field_error('date') }}
+        </div>
+      </div>
+      <fieldset class="schedule-times">
+        <legend>Рабочий интервал</legend>
+        <div class="form-row">
+          {{ time_field('start_time', 'Начало', true) }}
+          {{ time_field('end_time', 'Окончание', true) }}
+        </div>
+      </fieldset>
+      <fieldset class="schedule-times">
+        <legend>Перерыв <span class="optional">необязательно</span></legend>
+        <div class="form-row">
+          {{ time_field('break_start', 'Начало перерыва') }}
+          {{ time_field('break_end', 'Окончание перерыва') }}
+        </div>
+      </fieldset>
+      <div class="form-actions"><button class="button button-primary" type="submit">Добавить слоты</button></div>
+    </form>
+    {% elif clinic %}
+    <section class="panel empty-state compact"><h2>В этой поликлинике нет врачей</h2><p>Выберите другую поликлинику.</p></section>
+    {% endif %}
+  </div>
+  <aside class="help-panel">
+    <h2>Шаг расписания — 30 минут</h2>
+    <p>Выбирайте границы на :00 или :30. Для перерыва укажите оба времени внутри рабочего интервала.</p>
+  </aside>
+</div>
+{% else %}
+<section class="panel empty-state compact"><h2>Список поликлиник пуст</h2><p>Для знакомства с сервисом запустите приложение с параметром <code>--demo</code> на пустой базе.</p></section>
+{% endif %}
+{% endblock %}

@@ -7,10 +7,18 @@ from threading import Barrier
 import pytest
 from fastapi.testclient import TestClient
 
+from app.demo import populate_demo
 from app.errors import ConflictError
 from app.main import create_app
-from app.models import LOCAL_TIMEZONE, AppointmentCreate, PatientCreate, VisitComplete, local_today
-from app.repository import ClinicRepository, timestamp
+from app.models import (
+    LOCAL_TIMEZONE,
+    AppointmentCreate,
+    PatientCreate,
+    ScheduleIntervalCreate,
+    VisitComplete,
+    local_today,
+)
+from app.repository import SCHEMA, ClinicRepository, timestamp
 
 
 def test_concurrent_bookings_for_one_slot(repository: ClinicRepository) -> None:
@@ -103,6 +111,92 @@ def test_schedule_day_uses_moscow_time(repository: ClinicRepository) -> None:
     assert [slot.starts_at for slot in repository.list_slots(1, day + timedelta(days=1))] == [
         after_midnight
     ]
+
+
+def test_schedule_intervals_reserve_break_and_allow_adjacency(repository: ClinicRepository) -> None:
+    day = local_today() + timedelta(days=4)
+    values = {"clinic_id": 1, "doctor_id": 1, "date": day}
+    original = ScheduleIntervalCreate(
+        **values, start_time="09:00", end_time="11:00", break_start="10:00", break_end="10:30"
+    )
+    repository.create_schedule_interval(original)
+    with pytest.raises(ConflictError, match="пересекается"):
+        repository.create_schedule_interval(
+            ScheduleIntervalCreate(**values, start_time="10:00", end_time="10:30")
+        )
+    repository.create_schedule_interval(
+        ScheduleIntervalCreate(**values, start_time="11:00", end_time="13:00")
+    )
+    slots = repository.list_slots(1, day)
+    assert [slot.starts_at.astimezone(LOCAL_TIMEZONE).strftime("%H:%M") for slot in slots] == [
+        "09:00",
+        "09:30",
+        "10:30",
+        "11:00",
+        "11:30",
+        "12:00",
+        "12:30",
+    ]
+    assert all(slot.ends_at - slot.starts_at == timedelta(minutes=30) for slot in slots)
+
+
+def test_concurrent_schedule_intervals_do_not_overlap(repository: ClinicRepository) -> None:
+    day = local_today() + timedelta(days=4)
+    values = {"clinic_id": 1, "doctor_id": 1, "date": day}
+    intervals = (
+        ScheduleIntervalCreate(
+            **values, start_time="09:00", end_time="11:00", break_start="10:00", break_end="10:30"
+        ),
+        ScheduleIntervalCreate(**values, start_time="10:00", end_time="10:30"),
+    )
+    barrier = Barrier(2)
+
+    def create(interval: ScheduleIntervalCreate) -> str:
+        barrier.wait(timeout=5)
+        try:
+            repository.create_schedule_interval(interval)
+        except ConflictError:
+            return "conflict"
+        return "created"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(create, intervals))
+    assert sorted(results) == ["conflict", "created"]
+    winner = intervals[results.index("created")]
+    assert [(slot.starts_at, slot.ends_at) for slot in repository.list_slots(1, day)] == (
+        winner.slot_bounds()
+    )
+
+
+def test_migration_preserves_existing_data_and_schedule_booking(tmp_path: Path) -> None:
+    repository = ClinicRepository(tmp_path / "legacy.sqlite3")
+    today = local_today()
+    day = today + timedelta(days=1)
+    with repository._connect() as connection:
+        connection.executescript(SCHEMA + "PRAGMA user_version = 1;")
+        populate_demo(connection, today=today)
+    previous_slots = repository.list_slots(1, day)
+    previous_appointments = repository.list_appointments()
+
+    with TestClient(create_app(repository.database_path, demo=True)):
+        with repository._connect() as connection:
+            assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert repository.list_slots(1, day) == previous_slots
+        assert repository.list_appointments() == previous_appointments
+        repository.create_schedule_interval(
+            ScheduleIntervalCreate(
+                clinic_id=1, doctor_id=1, date=day, start_time="11:00", end_time="12:00"
+            )
+        )
+
+    repository.initialize()
+    current_slots = repository.list_slots(1, day)
+    new_slots = [slot for slot in current_slots if slot not in previous_slots]
+    assert len(new_slots) == 2
+    assert all(slot in current_slots for slot in previous_slots)
+    assert repository.list_appointments() == previous_appointments
+    slot = new_slots[0]
+    assert repository.book(AppointmentCreate(slot_id=slot.id, patient_id=1)).slot_id == slot.id
 
 
 def test_app_factory_does_not_create_files(tmp_path: Path) -> None:

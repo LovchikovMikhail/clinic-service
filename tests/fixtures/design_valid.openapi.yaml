@@ -1,0 +1,192 @@
+# Контракт новых операций для «Заметок к пациенту»: образец заполнения template.openapi.yaml.
+
+openapi: 3.1.0
+info:
+  title: Заметки к пациенту — контракт новых операций
+  version: "0.1"
+
+paths:
+  /api/patients/{patient_id}/notes:
+    get:
+      operationId: listNotes
+      summary: Заметки пациента
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Список заметок пациента
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Note'}
+              example: [{id: 9, patient_id: 4, author: registtor, text: "Позвонить после обеда"}]
+        '404':
+          description: Пациент не найден
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Пациент не найден."}
+    post:
+      operationId: createNote
+      summary: Добавить заметку
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NoteCreate'}
+            example: {text: "Позвонить после обеда"}
+      responses:
+        '201':
+          description: Заметка создана
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Note'}
+              example: {id: 9, patient_id: 4, author: registtor, text: "Позвонить после обеда"}
+        '404':
+          description: Пациент не найден
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Пациент не найден."}
+        '422':
+          description: Заметка пустая или длиннее 4000 знаков
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Длина заметки — от 1 до 4000 знаков."}
+
+  /api/notes/{note_id}:
+    get:
+      operationId: getNote
+      summary: Одна заметка
+      parameters:
+        - name: note_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Заметка
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Note'}
+              example: {id: 9, patient_id: 4, author: registtor, text: "Позвонить после обеда"}
+        '404':
+          description: Заметка не найдена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Заметка не найдена."}
+    patch:
+      operationId: updateNote
+      summary: Изменить свою заметку
+      parameters:
+        - name: note_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NoteCreate'}
+            example: {text: "Позвонить завтра"}
+      responses:
+        '200':
+          description: Заметка после изменения
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Note'}
+              example: {id: 9, patient_id: 4, author: registtor, text: "Позвонить завтра"}
+        '404':
+          description: Заметка не найдена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Заметка не найдена."}
+        '409':
+          description: Заметку меняет не её автор
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Изменить заметку может только её автор."}
+    delete:
+      operationId: deleteNote
+      summary: Удалить свою заметку
+      parameters:
+        - name: note_id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        '204':
+          description: Заметка удалена, тело ответа пустое
+        '404':
+          description: Заметка не найдена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Заметка не найдена."}
+        '409':
+          description: Заметку удаляет не её автор
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Удалить заметку может только её автор."}
+
+  /api/notes:
+    get:
+      operationId: searchNotes
+      summary: Заметки по автору
+      parameters:
+        - name: author
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Заметки выбранного автора
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Note'}
+              example: [{id: 9, patient_id: 4, author: registtor, text: "Позвонить после обеда"}]
+        '422':
+          description: Автор не указан
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {detail: "Укажите автора."}
+
+components:
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          description: Текст ошибки для пользователя.
+    Note:
+      type: object
+      required: [id, patient_id, author, text]
+      properties:
+        id: {type: integer, minimum: 1}
+        patient_id: {type: integer, minimum: 1}
+        author: {type: string}
+        text: {type: string, minLength: 1, maxLength: 4000}
+    NoteCreate:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 4000}

@@ -25,3 +25,10 @@ class ScheduleConflictError(ConflictError):
     def __init__(self, intervals: list[tuple[datetime, datetime]]) -> None:
         super().__init__("У врача уже есть расписание на это время.")
         self.intervals = intervals
+
+
+class DepartmentIssue(Exception):
+    def __init__(self, code: str, detail: str, field: str | None = None):
+        super().__init__(detail)
+        self.code = code
+        self.field = field
